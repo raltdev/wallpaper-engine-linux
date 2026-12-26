@@ -51,6 +51,7 @@ jobs:
           # The binaries report this version, which the built-in updater compares against
           sed -i "0,/^version = \".*\"/s//version = \"$version\"/" Cargo.toml
           echo "TAG=v$version" >> "$GITHUB_ENV"
+          echo "PREVIOUS_TAG=${latest:+v$latest}" >> "$GITHUB_ENV"
 
       - name: Run tests
         run: cargo test
@@ -74,11 +75,36 @@ jobs:
           git archive --prefix="wengine-${TAG}/" -o "dist/assets/wengine-${TAG}-source.zip" HEAD
           (cd dist/assets && sha256sum * > ../SHA256SUMS && mv ../SHA256SUMS .)
 
+      # List every commit since the previous release, not just pull request titles
+      - name: Write release notes
+        run: |
+          git log --no-merges --format='%s' "${PREVIOUS_TAG:+$PREVIOUS_TAG..}HEAD" > commits.txt
+
+          section() { # title, extended regex matching the commit type
+            local lines
+            lines=$(grep -E "^($2)(\([^)]*\))?!?: " commits.txt | sed -E 's/^[a-z]+(\(([^)]*)\))?!?: /\2: /; s/^: //; s/^/- /' || true)
+            [ -z "$lines" ] || printf '## %s\n\n%s\n\n' "$1" "$lines"
+          }
+
+          {
+            section "New features" "feat"
+            section "Bug fixes" "fix"
+            section "Performance" "perf"
+            section "Documentation" "docs"
+            section "Build and CI" "build|ci|chore|test|refactor|style"
+            other=$(grep -vE '^(feat|fix|perf|docs|build|ci|chore|test|refactor|style)(\([^)]*\))?!?: ' commits.txt | sed 's/^/- /' || true)
+            [ -z "$other" ] || printf '## Other changes\n\n%s\n\n' "$other"
+            if [ -n "$PREVIOUS_TAG" ]; then
+              echo "**Full changelog**: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$PREVIOUS_TAG...$TAG"
+            fi
+          } > notes.md
+          cat notes.md
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
           target_commitish: ${{ github.sha }}
-          generate_release_notes: true
+          body_path: notes.md
           fail_on_unmatched_files: true
           files: dist/assets/*
