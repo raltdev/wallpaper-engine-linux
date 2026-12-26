@@ -1,0 +1,43 @@
+name: Promote dev to master
+
+# Once changes land in dev, open a PR to master to be tested and merged by hand.
+# Requires: Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests"
+on:
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: promote-dev
+  cancel-in-progress: false
+
+jobs:
+  pull-request:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Open pull request to master
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet origin/master...HEAD; then
+            echo "dev has nothing new for master"
+            exit 0
+          fi
+          if [ -n "$(gh pr list --base master --head dev --state open --json number --jq '.[].number')" ]; then
+            echo "A pull request is already open; it picks up the new commits"
+            exit 0
+          fi
+          {
+            echo "Test these changes by hand; merging publishes a new release."
+            echo
+            git log --no-merges --format='- %s' origin/master..HEAD
+          } > body.md
+          gh pr create --base master --head dev --title "Release: merge dev into master" --body-file body.md
