@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.svg" alt="wengine logo" width="140">
+</p>
+
 # 🌌 wengine: Wallpaper Engine Linux Layer
 
 A high-performance, native Linux layer written in **Rust** to run **Steam Wallpaper Engine** wallpapers natively on **any Wayland Desktop Environment and Window Manager** (Hyprland, Sway, KDE Plasma, GNOME, River, Wayfire, Labwc, Niri, COSMIC, etc.).
@@ -70,7 +74,17 @@ A high-performance, native Linux layer written in **Rust** to run **Steam Wallpa
 
 ## 🚀 Quick Start
 
-### 1. Build & Install CLI
+### 1. Install
+
+Install the latest release (Linux x86_64) and start the daemon:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/raltdev/wallpaper-engine-linux/main/install.sh | bash
+```
+
+It installs into `~/.local/bin` without root. Runtime libraries needed: mpv, gtk3, gtk-layer-shell and webkit2gtk-4.1.
+
+Or build from source:
 
 ```bash
 cargo build --release
