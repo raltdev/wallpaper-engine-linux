@@ -18,6 +18,13 @@ pub enum PlayerBackend {
 }
 
 impl PlayerBackend {
+    pub fn is_alive(&mut self) -> bool {
+        match self {
+            PlayerBackend::Video(inst) => inst.is_alive(),
+            PlayerBackend::Web(inst) => inst.is_alive(),
+        }
+    }
+
     pub async fn set_pause(&mut self, paused: bool) -> Result<()> {
         match self {
             PlayerBackend::Video(inst) => inst.set_pause(paused).await,
@@ -390,6 +397,21 @@ impl RenderManager {
     /// Current max FPS limit (0 = unlimited)
     pub fn fps(&self) -> u32 {
         self.global_fps
+    }
+
+    /// Wallpapers whose player process has exited (also reaps the dead process).
+    /// Players close themselves when their output is removed, e.g. a monitor powered off.
+    pub fn dead_players(&mut self) -> Vec<(String, Wallpaper)> {
+        let current = &self.current_wallpapers;
+        self.backends
+            .iter_mut()
+            .filter_map(|(mon, backend)| {
+                if backend.is_alive() {
+                    return None;
+                }
+                current.get(mon).map(|wp| (mon.clone(), wp.clone()))
+            })
+            .collect()
     }
 
     /// Terminate all instances

@@ -1,17 +1,17 @@
 name: Release
 
+# Every merge into main publishes a release. The version is the one in Cargo.toml
+# if it is newer than the latest tag, otherwise the latest tag with its patch bumped.
 on:
   push:
-    tags:
-      - 'v*'
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Release tag (e.g. v0.4.0)'
-        required: true
+    branches: [main]
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install system dependencies
         run: |
@@ -36,33 +38,73 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Compute version
+        run: |
+          cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+          latest=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n1)
+          latest=${latest#v}
+          version=$cargo_version
+          if [ -n "$latest" ] && [ "$(printf '%s\n' "$latest" "$cargo_version" | sort -V | tail -n1)" = "$latest" ]; then
+            IFS=. read -r major minor patch <<< "$latest"
+            version="$major.$minor.$((patch + 1))"
+          fi
+          # The binaries report this version, which the built-in updater compares against
+          sed -i "0,/^version = \".*\"/s//version = \"$version\"/" Cargo.toml
+          echo "TAG=v$version" >> "$GITHUB_ENV"
+          echo "PREVIOUS_TAG=${latest:+v$latest}" >> "$GITHUB_ENV"
+
+      - name: Run tests
+        run: cargo test
+
       - name: Build release binaries
         run: cargo build --release
 
       - name: Package release artifacts
-        env:
-          TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          mkdir -p dist
-          cp target/release/wengine dist/
-          cp target/release/wengine-layer-player dist/
-          cp target/release/wengine-web-player dist/
-          cp target/release/wengine-ui dist/
-          chmod +x dist/*
-          cp assets/wengine-ui.desktop dist/wengine.desktop
-          cp assets/wengine.svg dist/wengine.svg
-          tar -czf "wengine-${TAG}-linux-x86_64.tar.gz" -C dist .
-          cp "wengine-${TAG}-linux-x86_64.tar.gz" "wengine-linux-x86_64.tar.gz"
+          mkdir -p dist/pkg dist/assets
+          for bin in wengine wengine-layer-player wengine-web-player wengine-ui; do
+            install -m755 "target/release/$bin" "dist/pkg/$bin"
+            cp "dist/pkg/$bin" "dist/assets/$bin"
+          done
+          cp assets/wengine-ui.desktop dist/pkg/wengine.desktop
+          cp assets/wengine.svg dist/pkg/wengine.svg
+          cp systemd/wengine.service dist/pkg/wengine.service
+          tar -czf "dist/assets/wengine-${TAG}-linux-x86_64.tar.gz" -C dist/pkg .
+          cp "dist/assets/wengine-${TAG}-linux-x86_64.tar.gz" dist/assets/wengine-linux-x86_64.tar.gz
+          git archive --prefix="wengine-${TAG}/" -o "dist/assets/wengine-${TAG}-source.tar.gz" HEAD
+          git archive --prefix="wengine-${TAG}/" -o "dist/assets/wengine-${TAG}-source.zip" HEAD
+          (cd dist/assets && sha256sum * > ../SHA256SUMS && mv ../SHA256SUMS .)
+
+      # List every commit since the previous release, not just pull request titles
+      - name: Write release notes
+        run: |
+          git log --no-merges --format='%s' "${PREVIOUS_TAG:+$PREVIOUS_TAG..}HEAD" > commits.txt
+
+          section() { # title, extended regex matching the commit type
+            local lines
+            lines=$(grep -E "^($2)(\([^)]*\))?!?: " commits.txt | sed -E 's/^[a-z]+(\(([^)]*)\))?!?: /\2: /; s/^: //; s/^/- /' || true)
+            [ -z "$lines" ] || printf '## %s\n\n%s\n\n' "$1" "$lines"
+          }
+
+          {
+            section "New features" "feat"
+            section "Bug fixes" "fix"
+            section "Performance" "perf"
+            section "Documentation" "docs"
+            section "Build and CI" "build|ci|chore|test|refactor|style"
+            other=$(grep -vE '^(feat|fix|perf|docs|build|ci|chore|test|refactor|style)(\([^)]*\))?!?: ' commits.txt | sed 's/^/- /' || true)
+            [ -z "$other" ] || printf '## Other changes\n\n%s\n\n' "$other"
+            if [ -n "$PREVIOUS_TAG" ]; then
+              echo "**Full changelog**: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$PREVIOUS_TAG...$TAG"
+            fi
+          } > notes.md
+          cat notes.md
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          generate_release_notes: true
-          files: |
-            dist/wengine
-            dist/wengine-layer-player
-            dist/wengine-web-player
-            dist/wengine-ui
-            wengine-*-linux-x86_64.tar.gz
-            wengine-linux-x86_64.tar.gz
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          body_path: notes.md
+          fail_on_unmatched_files: true
+          files: dist/assets/*
