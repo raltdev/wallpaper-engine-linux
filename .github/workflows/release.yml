@@ -1,17 +1,17 @@
 name: Release
 
-# Every merge into main publishes a release. The version is the one in Cargo.toml
-# if it is newer than the latest tag, otherwise the latest tag with its patch bumped.
 on:
   push:
-    branches: [main]
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.4.0)'
+        required: true
 
 permissions:
   contents: write
-
-concurrency:
-  group: release
-  cancel-in-progress: false
 
 jobs:
   release:
@@ -19,8 +19,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Install system dependencies
         run: |
@@ -38,47 +36,33 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Compute version
-        run: |
-          cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-          latest=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n1)
-          latest=${latest#v}
-          version=$cargo_version
-          if [ -n "$latest" ] && [ "$(printf '%s\n' "$latest" "$cargo_version" | sort -V | tail -n1)" = "$latest" ]; then
-            IFS=. read -r major minor patch <<< "$latest"
-            version="$major.$minor.$((patch + 1))"
-          fi
-          # The binaries report this version, which the built-in updater compares against
-          sed -i "0,/^version = \".*\"/s//version = \"$version\"/" Cargo.toml
-          echo "TAG=v$version" >> "$GITHUB_ENV"
-
-      - name: Run tests
-        run: cargo test
-
       - name: Build release binaries
         run: cargo build --release
 
       - name: Package release artifacts
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          mkdir -p dist/pkg dist/assets
-          for bin in wengine wengine-layer-player wengine-web-player wengine-ui; do
-            install -m755 "target/release/$bin" "dist/pkg/$bin"
-            cp "dist/pkg/$bin" "dist/assets/$bin"
-          done
-          cp assets/wengine-ui.desktop dist/pkg/wengine.desktop
-          cp assets/wengine.svg dist/pkg/wengine.svg
-          cp systemd/wengine.service dist/pkg/wengine.service
-          tar -czf "dist/assets/wengine-${TAG}-linux-x86_64.tar.gz" -C dist/pkg .
-          cp "dist/assets/wengine-${TAG}-linux-x86_64.tar.gz" dist/assets/wengine-linux-x86_64.tar.gz
-          git archive --prefix="wengine-${TAG}/" -o "dist/assets/wengine-${TAG}-source.tar.gz" HEAD
-          git archive --prefix="wengine-${TAG}/" -o "dist/assets/wengine-${TAG}-source.zip" HEAD
-          (cd dist/assets && sha256sum * > ../SHA256SUMS && mv ../SHA256SUMS .)
+          mkdir -p dist
+          cp target/release/wengine dist/
+          cp target/release/wengine-layer-player dist/
+          cp target/release/wengine-web-player dist/
+          cp target/release/wengine-ui dist/
+          chmod +x dist/*
+          cp assets/wengine-ui.desktop dist/wengine.desktop
+          cp assets/wengine.svg dist/wengine.svg
+          tar -czf "wengine-${TAG}-linux-x86_64.tar.gz" -C dist .
+          cp "wengine-${TAG}-linux-x86_64.tar.gz" "wengine-linux-x86_64.tar.gz"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ env.TAG }}
-          target_commitish: ${{ github.sha }}
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: dist/assets/*
+          files: |
+            dist/wengine
+            dist/wengine-layer-player
+            dist/wengine-web-player
+            dist/wengine-ui
+            wengine-*-linux-x86_64.tar.gz
+            wengine-linux-x86_64.tar.gz

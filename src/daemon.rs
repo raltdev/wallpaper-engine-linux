@@ -307,39 +307,6 @@ impl DaemonState {
         Ok(Some(wp))
     }
 
-    /// Relaunch wallpaper players that have exited, once their monitor is available
-    pub async fn revive_dead_players(&mut self) {
-        let dead = self.render_manager.dead_players();
-        if dead.is_empty() {
-            return;
-        }
-
-        match Compositor::get_monitors() {
-            Ok(mons) => self.monitors = mons,
-            Err(e) => {
-                debug!("Could not fetch displays: {}", e);
-                return;
-            }
-        }
-
-        for (mon, wp) in dead {
-            // Keep waiting while the monitor is off or unplugged
-            if mon != "*" && !self.monitors.iter().any(|m| m.name == mon) {
-                continue;
-            }
-
-            info!("Wallpaper player on monitor '{}' exited, relaunching", mon);
-            let (w, h, x, y) = self.get_monitor_geometry(&mon);
-            if let Err(e) = self
-                .render_manager
-                .apply_wallpaper(&mon, &wp, w, h, x, y)
-                .await
-            {
-                warn!("Could not relaunch wallpaper on monitor '{}': {}", mon, e);
-            }
-        }
-    }
-
     /// Evaluate auto-pause and power-save conditions based on window layers and active workspace
     pub async fn evaluate_auto_pause(&mut self) -> Result<()> {
         let (has_fullscreen, has_apps_above) = Compositor::check_apps_above();
@@ -446,7 +413,6 @@ impl Daemon {
                             s.monitors = mons;
                         }
                         Compositor::setup_compositor_rules();
-                        Self::schedule_revive(Arc::clone(&state_comp));
                     }
                     CompositorEvent::MonitorRemoved(name) => {
                         info!("Monitor disconnected: {}", name);
@@ -454,9 +420,6 @@ impl Daemon {
                         if let Ok(mons) = Compositor::get_monitors() {
                             s.monitors = mons;
                         }
-                        // A player started on a placeholder output (Hyprland's FALLBACK)
-                        // exits when that output is removed, after the real one is back
-                        Self::schedule_revive(Arc::clone(&state_comp));
                     }
                     _ => {}
                 }
@@ -554,14 +517,6 @@ impl Daemon {
 
         info!("wengine daemon shutdown complete");
         Ok(())
-    }
-
-    /// Relaunch exited players shortly after a monitor change, giving them time to close
-    fn schedule_revive(state: Arc<Mutex<DaemonState>>) {
-        tokio::spawn(async move {
-            tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
-            state.lock().await.revive_dead_players().await;
-        });
     }
 
     async fn handle_request(state: Arc<Mutex<DaemonState>>, req: IpcRequest) -> IpcResponse {
