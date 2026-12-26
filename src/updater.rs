@@ -8,7 +8,7 @@ pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 const DESKTOP_TEMPLATE: &str = include_str!("../assets/wengine-ui.desktop");
 const APP_ICON_SVG: &str = include_str!("../assets/wengine.svg");
 const RELEASES_API: &str =
-    "https://api.github.com/repos/h1mee3/wallpaper-engine-linux/releases/latest";
+    "https://api.github.com/repos/raltdev/wallpaper-engine-linux/releases/latest";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateInfo {
@@ -73,7 +73,7 @@ pub fn check_for_updates() -> Result<UpdateInfo> {
     let release_url = json
         .get("html_url")
         .and_then(|v| v.as_str())
-        .unwrap_or("https://github.com/h1mee3/wallpaper-engine-linux/releases")
+        .unwrap_or("https://github.com/raltdev/wallpaper-engine-linux/releases")
         .to_string();
     let notes = json
         .get("body")
