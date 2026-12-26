@@ -81,9 +81,11 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/wengine.svg");
 
     let out_dir = std::env::var("OUT_DIR").unwrap();
+    // Find target/<profile> by name: its depth below OUT_DIR differs between Cargo versions
+    let profile = std::env::var("PROFILE").unwrap();
     let target_dir = std::path::Path::new(&out_dir)
         .ancestors()
-        .nth(3)
+        .find(|p| p.file_name().is_some_and(|n| n == profile.as_str()))
         .unwrap();
 
     let dest = target_dir.join("wengine-layer-player");
