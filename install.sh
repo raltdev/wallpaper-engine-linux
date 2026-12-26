@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the latest wengine release for the current user (no root needed).
-#   curl -fsSL https://raw.githubusercontent.com/raltdev/wallpaper-engine-linux/master/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/raltdev/wallpaper-engine-linux/main/install.sh | bash
 set -euo pipefail
 
 REPO="raltdev/wallpaper-engine-linux"
@@ -63,7 +63,7 @@ main() {
             install -m644 "$tmp/pkg/wengine.service" "$UNIT_DIR/wengine.service"
         else
             curl -fsSL -o "$UNIT_DIR/wengine.service" \
-                "https://raw.githubusercontent.com/$REPO/master/systemd/wengine.service"
+                "https://raw.githubusercontent.com/$REPO/main/systemd/wengine.service"
         fi
         systemctl --user daemon-reload
         systemctl --user enable --quiet wengine

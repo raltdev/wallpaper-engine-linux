@@ -79,7 +79,7 @@ A high-performance, native Linux layer written in **Rust** to run **Steam Wallpa
 Install the latest release (Linux x86_64) and start the daemon:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/raltdev/wallpaper-engine-linux/master/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/raltdev/wallpaper-engine-linux/main/install.sh | bash
 ```
 
 It installs into `~/.local/bin` without root. Runtime libraries needed: mpv, gtk3, gtk-layer-shell and webkit2gtk-4.1.
