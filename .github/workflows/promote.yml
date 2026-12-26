@@ -1,6 +1,6 @@
-name: Promote dev to master
+name: Promote dev to main
 
-# Once changes land in dev, open a PR to master to be tested and merged by hand.
+# Once changes land in dev, open a PR to main to be tested and merged by hand.
 # Requires: Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests"
 on:
   push:
@@ -23,21 +23,21 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Open pull request to master
+      - name: Open pull request to main
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet origin/master...HEAD; then
-            echo "dev has nothing new for master"
+          if git diff --quiet origin/main...HEAD; then
+            echo "dev has nothing new for main"
             exit 0
           fi
-          if [ -n "$(gh pr list --base master --head dev --state open --json number --jq '.[].number')" ]; then
+          if [ -n "$(gh pr list --base main --head dev --state open --json number --jq '.[].number')" ]; then
             echo "A pull request is already open; it picks up the new commits"
             exit 0
           fi
           {
             echo "Test these changes by hand; merging publishes a new release."
             echo
-            git log --no-merges --format='- %s' origin/master..HEAD
+            git log --no-merges --format='- %s' origin/main..HEAD
           } > body.md
-          gh pr create --base master --head dev --title "Release: merge dev into master" --body-file body.md
+          gh pr create --base main --head dev --title "Release: merge dev into main" --body-file body.md

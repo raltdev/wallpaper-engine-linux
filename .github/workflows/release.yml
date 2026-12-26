@@ -1,10 +1,10 @@
 name: Release
 
-# Every merge into master publishes a release. The version is the one in Cargo.toml
+# Every merge into main publishes a release. The version is the one in Cargo.toml
 # if it is newer than the latest tag, otherwise the latest tag with its patch bumped.
 on:
   push:
-    branches: [master]
+    branches: [main]
 
 permissions:
   contents: write
